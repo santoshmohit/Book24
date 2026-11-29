@@ -20,7 +20,7 @@ public class Securityconfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/auth/**","/api/movies/**", "/api/theatres/**" ,"/api/screens/**","/api/shows/**").permitAll()
                         .anyRequest().authenticated()
                 );
         return http.build();

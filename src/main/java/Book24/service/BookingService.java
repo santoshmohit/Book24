@@ -5,10 +5,12 @@ import Book24.dto.BookingDtos.BookingResponse;
 import Book24.entity.BookedSeat;
 import Book24.entity.Booking;
 import Book24.entity.Seat;
+import Book24.entity.SeatLock;
 import Book24.entity.Show;
 import Book24.entity.User;
 import Book24.repository.BookedSeatRepository;
 import Book24.repository.BookingRepository;
+import Book24.repository.SeatLockRepository;
 import Book24.repository.SeatRepository;
 import Book24.repository.ShowRepository;
 import Book24.repository.UserRepository;
@@ -30,17 +32,20 @@ public class BookingService {
     private final ShowRepository showRepository;
     private final SeatRepository seatRepository;
     private final UserRepository userRepository;
+    private final SeatLockRepository seatLockRepository;
 
     public BookingService(BookingRepository bookingRepository,
                           BookedSeatRepository bookedSeatRepository,
                           ShowRepository showRepository,
                           SeatRepository seatRepository,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          SeatLockRepository seatLockRepository) {
         this.bookingRepository = bookingRepository;
         this.bookedSeatRepository = bookedSeatRepository;
         this.showRepository = showRepository;
         this.seatRepository = seatRepository;
         this.userRepository = userRepository;
+        this.seatLockRepository = seatLockRepository;
     }
 
     @Transactional
@@ -52,7 +57,8 @@ public class BookingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
         Show show = showRepository.findById(request.showId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Show not found"));
-        if (show.getStartTime().isBefore(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (show.getStartTime().isBefore(now)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This show has already started");
         }
 
@@ -69,8 +75,16 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "One or more seats are already booked");
         }
 
+        List<SeatLock> locks = seatLockRepository.findByShowIdAndSeatIdIn(show.getId(), request.seatIds());
+        for (SeatLock lock : locks) {
+            boolean active = lock.getExpiresAt().isAfter(now);
+            if (active && !lock.getUser().getId().equals(user.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Some seats are being held by another user");
+            }
+        }
+
         Booking booking = new Booking(null, user, show, "CONFIRMED",
-                show.getPrice() * seats.size(), LocalDateTime.now());
+                show.getPrice() * seats.size(), now);
         booking = bookingRepository.save(booking);
 
         List<BookedSeat> rows = new ArrayList<>();
@@ -82,6 +96,7 @@ public class BookingService {
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A seat was just booked by someone else");
         }
+        seatLockRepository.deleteAll(locks);
         return toResponse(booking, seats);
     }
 

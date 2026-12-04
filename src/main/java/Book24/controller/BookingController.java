@@ -2,7 +2,10 @@ package Book24.controller;
 
 import Book24.dto.BookingDtos.BookingRequest;
 import Book24.dto.BookingDtos.BookingResponse;
+import Book24.dto.BookingDtos.LockRequest;
+import Book24.dto.BookingDtos.LockResponse;
 import Book24.service.BookingService;
+import Book24.service.SeatLockService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,9 +21,11 @@ import java.util.List;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final SeatLockService seatLockService;
 
-    public BookingController(BookingService bookingService) {
+    public BookingController(BookingService bookingService, SeatLockService seatLockService) {
         this.bookingService = bookingService;
+        this.seatLockService = seatLockService;
     }
 
     @PostMapping
@@ -36,5 +41,15 @@ public class BookingController {
     @PostMapping("/{id}/cancel")
     public BookingResponse cancel(@PathVariable Long id, Authentication authentication) {
         return bookingService.cancel(authentication.getName(), id);
+    }
+
+    @PostMapping("/lock")
+    public LockResponse lock(@RequestBody LockRequest request, Authentication authentication) {
+        return seatLockService.lock(authentication.getName(), request);
+    }
+
+    @PostMapping("/unlock")
+    public void unlock(@RequestBody LockRequest request, Authentication authentication) {
+        seatLockService.release(authentication.getName(), request);
     }
 }

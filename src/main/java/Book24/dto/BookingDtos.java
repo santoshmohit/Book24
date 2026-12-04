@@ -23,6 +23,13 @@ public class BookingDtos {
             Long seatId,
             String rowLabel,
             Integer seatNumber,
-            boolean booked) {
+            boolean booked,
+            boolean locked) {
+    }
+
+    public record LockRequest(Long showId, List<Long> seatIds) {
+    }
+
+    public record LockResponse(Long showId, List<Long> seatIds, LocalDateTime expiresAt) {
     }
 }

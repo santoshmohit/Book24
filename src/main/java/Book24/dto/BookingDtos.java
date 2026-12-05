@@ -16,7 +16,8 @@ public class BookingDtos {
             LocalDateTime startTime,
             List<String> seats,
             Double totalPrice,
-            String status) {
+            String status,
+            LocalDateTime expiresAt) {
     }
 
     public record SeatStatus(
@@ -31,5 +32,18 @@ public class BookingDtos {
     }
 
     public record LockResponse(Long showId, List<Long> seatIds, LocalDateTime expiresAt) {
+    }
+
+    public record PaymentRequest(String method, Boolean simulateFailure) {
+    }
+
+    public record PaymentResponse(
+            Long paymentId,
+            Long bookingId,
+            Double amount,
+            String method,
+            String status,
+            String transactionId,
+            LocalDateTime paidAt) {
     }
 }

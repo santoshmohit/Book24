@@ -10,12 +10,14 @@ import Book24.entity.Show;
 import Book24.entity.User;
 import Book24.repository.BookedSeatRepository;
 import Book24.repository.BookingRepository;
+import Book24.repository.PaymentRepository;
 import Book24.repository.SeatLockRepository;
 import Book24.repository.SeatRepository;
 import Book24.repository.ShowRepository;
 import Book24.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,25 +29,30 @@ import java.util.List;
 @Service
 public class BookingService {
 
+    private static final int PAYMENT_WINDOW_MINUTES = 5;
+
     private final BookingRepository bookingRepository;
     private final BookedSeatRepository bookedSeatRepository;
     private final ShowRepository showRepository;
     private final SeatRepository seatRepository;
     private final UserRepository userRepository;
     private final SeatLockRepository seatLockRepository;
+    private final PaymentRepository paymentRepository;
 
     public BookingService(BookingRepository bookingRepository,
                           BookedSeatRepository bookedSeatRepository,
                           ShowRepository showRepository,
                           SeatRepository seatRepository,
                           UserRepository userRepository,
-                          SeatLockRepository seatLockRepository) {
+                          SeatLockRepository seatLockRepository,
+                          PaymentRepository paymentRepository) {
         this.bookingRepository = bookingRepository;
         this.bookedSeatRepository = bookedSeatRepository;
         this.showRepository = showRepository;
         this.seatRepository = seatRepository;
         this.userRepository = userRepository;
         this.seatLockRepository = seatLockRepository;
+        this.paymentRepository = paymentRepository;
     }
 
     @Transactional
@@ -83,8 +90,8 @@ public class BookingService {
             }
         }
 
-        Booking booking = new Booking(null, user, show, "CONFIRMED",
-                show.getPrice() * seats.size(), now);
+        Booking booking = new Booking(null, user, show, "PENDING_PAYMENT",
+                show.getPrice() * seats.size(), now, now.plusMinutes(PAYMENT_WINDOW_MINUTES));
         booking = bookingRepository.save(booking);
 
         List<BookedSeat> rows = new ArrayList<>();
@@ -115,8 +122,9 @@ public class BookingService {
         if (!booking.getUser().getEmail().equals(email)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This is not your booking");
         }
-        if ("CANCELLED".equals(booking.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking is already cancelled");
+        String status = booking.getStatus();
+        if (!"CONFIRMED".equals(status) && !"PENDING_PAYMENT".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This booking cannot be cancelled");
         }
         if (booking.getShow().getStartTime().isBefore(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This show has already started");
@@ -124,9 +132,25 @@ public class BookingService {
         List<BookedSeat> rows = bookedSeatRepository.findByBookingId(bookingId);
         List<Seat> seats = rows.stream().map(BookedSeat::getSeat).toList();
         bookedSeatRepository.deleteAll(rows);
+        paymentRepository.findFirstByBookingIdAndStatus(bookingId, "SUCCESS").ifPresent(payment -> {
+            payment.setStatus("REFUNDED");
+            paymentRepository.save(payment);
+        });
         booking.setStatus("CANCELLED");
         bookingRepository.save(booking);
         return toResponse(booking, seats);
+    }
+
+    @Scheduled(fixedRate = 60000)
+    @Transactional
+    public void expireUnpaidBookings() {
+        List<Booking> expired = bookingRepository
+                .findByStatusAndExpiresAtBefore("PENDING_PAYMENT", LocalDateTime.now());
+        for (Booking booking : expired) {
+            bookedSeatRepository.deleteAll(bookedSeatRepository.findByBookingId(booking.getId()));
+            booking.setStatus("EXPIRED");
+            bookingRepository.save(booking);
+        }
     }
 
     private BookingResponse toResponse(Booking booking, List<Seat> seats) {
@@ -143,6 +167,7 @@ public class BookingService {
                 show.getStartTime(),
                 labels,
                 booking.getTotalPrice(),
-                booking.getStatus());
+                booking.getStatus(),
+                booking.getExpiresAt());
     }
 }

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Book24</title>
+</head>
+<body>
+  <h1>Book24 - Now Showing</h1>
+  <ul id="movies"></ul>
+  <script>
+    fetch("http://localhost:8080/api/movies")
+      .then(res => res.json())
+      .then(movies => {
+        const list = document.getElementById("movies");
+        movies.forEach(m => {
+          const li = document.createElement("li");
+          li.textContent = m.title + " (" + m.language + ", " + m.durationMinutes + " min)";
+          list.appendChild(li);
+        });
+      });
+  </script>
+</body>
+</html>

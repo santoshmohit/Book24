@@ -34,4 +34,6 @@ public class Booking {
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
+
+    private LocalDateTime expiresAt;
 }
